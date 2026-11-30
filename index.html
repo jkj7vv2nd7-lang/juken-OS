@@ -333,8 +333,8 @@
               <input id="slider-central" type="range" min="40" max="180" step="2" value="100" class="w-full accent-cyan-400">
             </div>
             <div>
-              <div class="flex justify-between font-bold mb-1"><span>点 $P$ の位置 (角度)</span><span id="val-p-angle" class="text-lime-400">250°</span></div>
-              <input id="slider-p-angle" type="range" min="150" max="330" step="2" value="250" class="w-full accent-lime-400">
+              <div class="flex justify-between font-bold mb-1"><span>点 $P$ の位置（円周上を移動）</span><span id="val-p-angle" class="text-lime-400">中央</span></div>
+              <input id="slider-p-angle" type="range" min="190" max="350" step="2" value="260" class="w-full accent-lime-400">
             </div>
           </div>
           <div id="geom-readout" class="elevated-box rounded-xl p-4 text-xs space-y-2">
@@ -810,7 +810,7 @@ const BATTLE_QUESTIONS = [
   { subj:'math', title:'【整数・方程式】連続する3つの整数と2次方程式',
     stem:'連続する $3$ つの自然数があり、最も大きい数の $2$ 乗は、他の $2$ 数の積より $31$ 大きい。これら $3$ 数を求めるための「最初の一手」は？',
     choices:['真ん中の数を $x$ とおき、$3$ 数を $x-1,\\ x,\\ x+1$ と表す','$3$ つの数をそれぞれ $a, b, c$ と文字 $3$ つでおく','$1$ から順番に数字を当てはめる','平方根の近似値を計算する'],
-    ans:0, exp:'連続する $3$ 数は真ん中を $x$ とおくと $(x+1)^2 = (x-1)x + 31$ となり、$x^2$ が消えて $3x = 30 \implies x = 10$（$9, 10, 11$）と一瞬で解けます！' },
+    ans:0, exp:'連続する $3$ 数は真ん中を $x$ とおくと $(x+1)^2 = (x-1)x + 31$ となり、$x^2$ が消えて $3x = 30 \\implies x = 10$（$9, 10, 11$）と一瞬で解けます！' },
   { subj:'math', title:'【図形】長方形の折り返し問題',
     stem:'長方形 $ABCD$ を対角線 $AC$ で折り返し、点 $D$ が移った点を $E$ とする。$BC$ と $AE$ の交点を $F$ とするとき $\\triangle AFC$ の性質を見抜く「最初の一手」は？',
     choices:['折り返した等しい角と、平行線の錯角から二等辺三角形を見つける','三平方の定理で $AE$ の長さをすぐ計算する','対角線 $BD$ をもう $1$ 本引く','$\\triangle ABC$ の外接円を描く'],
@@ -1239,13 +1239,25 @@ function drawGeomLab() {
   const W = canvas.width, H = canvas.height;
   const cx = W / 2, cy = H / 2, R = 135;
   const centralDeg = parseInt(document.getElementById('slider-central').value, 10);
-  const pDeg = parseInt(document.getElementById('slider-p-angle').value, 10);
+
+  // Clamp P strictly on the major arc (upper side, away from A and B)
+  const pMin = Math.round(90 + centralDeg / 2 + 12);
+  const pMax = Math.round(450 - centralDeg / 2 - 12);
+  const pSlider = document.getElementById('slider-p-angle');
+  pSlider.min = pMin;
+  pSlider.max = pMax;
+  let pDeg = parseInt(pSlider.value, 10);
+  if (pDeg < pMin) { pDeg = pMin; pSlider.value = pDeg; }
+  if (pDeg > pMax) { pDeg = pMax; pSlider.value = pDeg; }
+
   document.getElementById('val-central').textContent = `${centralDeg}°`;
-  document.getElementById('val-p-angle').textContent = `${pDeg}°`;
+  const relPos = pDeg < 255 ? '左寄り' : (pDeg > 285 ? '右寄り' : '中央');
+  document.getElementById('val-p-angle').textContent = `${relPos}（∠APB = ${centralDeg / 2}°）`;
 
   ctx.clearRect(0, 0, W, H);
-  // Circle
-  ctx.strokeStyle = 'rgba(148,163,184,0.45)'; ctx.lineWidth = 2;
+
+  // Base circle
+  ctx.strokeStyle = 'rgba(148,163,184,0.35)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
 
   const halfC = (centralDeg / 2) * Math.PI / 180;
@@ -1257,25 +1269,68 @@ function drawGeomLab() {
   const Bx = cx + R * Math.cos(bRad), By = cy + R * Math.sin(bRad);
   const Px = cx + R * Math.cos(pRad), Py = cy + R * Math.sin(pRad);
 
+  // Highlight minor arc AB
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(cx, cy, R, aRad, bRad); ctx.stroke();
+
+  // Central angle sector (around O, facing minor arc AB)
+  ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, 38, aRad, bRad);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, 38, aRad, bRad); ctx.stroke();
+
+  // Inscribed angle sector (around P, between PA and PB)
+  const angPA = Math.atan2(Ay - Py, Ax - Px);
+  const angPB = Math.atan2(By - Py, Bx - Px);
+  let diff = angPB - angPA;
+  while (diff <= -Math.PI) diff += Math.PI * 2;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  const startP = diff >= 0 ? angPA : angPB;
+  const endP = diff >= 0 ? angPB : angPA;
+
+  ctx.fillStyle = 'rgba(163, 230, 53, 0.25)';
+  ctx.beginPath();
+  ctx.moveTo(Px, Py);
+  ctx.arc(Px, Py, 36, startP, endP);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#a3e635'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(Px, Py, 36, startP, endP); ctx.stroke();
+
   // Central lines OA, OB
   ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(Ax, Ay); ctx.lineTo(cx, cy); ctx.lineTo(Bx, By); ctx.stroke();
+
   // Inscribed lines PA, PB
   ctx.strokeStyle = '#a3e635'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(Ax, Ay); ctx.lineTo(Px, Py); ctx.lineTo(Bx, By); ctx.stroke();
 
+  // Angle numeric labels inside sectors
+  const inscribed = centralDeg / 2;
+  ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 13px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${centralDeg}°`, cx, cy + 56);
+
+  const midP = (startP + endP) / 2;
+  ctx.fillStyle = '#a3e635';
+  ctx.fillText(`${inscribed}°`, Px + 54 * Math.cos(midP), Py + 54 * Math.sin(midP) + 4);
+  ctx.textAlign = 'left';
+
   // Points
-  [[cx, cy, 'O', '#22d3ee'], [Ax, Ay, 'A', '#fff'], [Bx, By, 'B', '#fff'], [Px, Py, 'P', '#a3e635']].forEach(([x,y,l,col])=>{
+  [[cx, cy, 'O', '#22d3ee', 10, -8], [Ax, Ay, 'A', '#fff', 10, 14], [Bx, By, 'B', '#fff', -18, 14], [Px, Py, 'P', '#a3e635', 10, -10]].forEach(([x,y,l,col,dx,dy])=>{
     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x,y,5.5,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#f8fafc'; ctx.font = 'italic 15px "KaTeX_Math", "Times New Roman", serif'; ctx.fillText(l, x+8, y-8);
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'italic 15px "KaTeX_Math", "Times New Roman", serif'; ctx.fillText(l, x+dx, y+dy);
   });
 
-  const inscribed = centralDeg / 2;
   const gRead = document.getElementById('geom-readout');
   gRead.innerHTML = `
-    <div class="font-bold text-cyan-300">中心角 $\angle AOB = ${centralDeg}^\circ$</div>
-    <div class="font-bold text-lime-300 text-sm">円周角 $\angle APB = ${inscribed}^\circ$</div>
-    <p class="opacity-80 pt-1">点 $P$ を動かしても、同じ弧 $AB$ に対する円周角は常に中心角の半分 ($${inscribed}^\circ$) になります。特に中心角 $180^\circ$ (直径) のときは必ず $90^\circ$！</p>
+    <div class="font-bold text-cyan-300">中心角 $\\angle AOB = ${centralDeg}^\\circ$</div>
+    <div class="font-bold text-lime-300 text-sm">円周角 $\\angle APB = ${inscribed}^\\circ$</div>
+    <p class="opacity-80 pt-1">点 $P$ を動かしても、同じ $\\overset{\\frown}{AB}$（白い太線）に対する円周角は常に中心角の半分 ($${inscribed}^\\circ$) になります。特に中心角 $180^\\circ$（直径）のときは必ず $90^\\circ$！</p>
   `;
   renderMath(gRead);
 }
@@ -1582,10 +1637,23 @@ document.addEventListener('DOMContentLoaded', () => {
     saveState(); renderRadarChart();
   });
 
+  function updateSoundIcon() {
+    const btn = document.getElementById('sound-toggle-btn');
+    if (!btn) return;
+    if (state.soundOn) {
+      btn.title = '効果音 ON（クリックで消音）';
+      btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    } else {
+      btn.title = '効果音 OFF（クリックでON）';
+      btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+    }
+  }
+  updateSoundIcon();
   document.getElementById('sound-toggle-btn').addEventListener('click', () => {
     state.soundOn = !state.soundOn;
     saveState();
-    showToast(state.soundOn ? '効果音 ON' : '効果音 OFF');
+    updateSoundIcon();
+    showToast(state.soundOn ? '効果音 ON' : '効果音 OFF（消音）');
   });
 
   document.getElementById('btn-start-xray').addEventListener('click', startXrayScan);
@@ -1650,7 +1718,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const y = (e.clientY - rect.top) * (gCanvas.height / rect.height) - gCanvas.height / 2;
     let deg = Math.round(Math.atan2(y, x) * 180 / Math.PI);
     if (deg < 0) deg += 360;
-    if (deg >= 150 && deg <= 330) {
+    const pSlider = document.getElementById('slider-p-angle'); if (deg >= Number(pSlider.min) && deg <= Number(pSlider.max)) {
       document.getElementById('slider-p-angle').value = deg;
       drawGeomLab();
     }
